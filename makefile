@@ -43,7 +43,7 @@ endif
 all:
 	@node --experimental-strip-types build.ts
 
-# Cモジュールのビルド (tools/scripts/ar.ts から呼び出される)
+# Cモジュールのビルド (tools/scripts/arm.ts から呼び出される)
 module: $(BUILD) $(BIN) $(SYMBOLS)
 
 # 型チェックのみ

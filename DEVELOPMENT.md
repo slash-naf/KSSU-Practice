@@ -187,11 +187,21 @@ writeOutputs({ rootDir, databaseName, games });
 - `enabled`: チートを初期状態で有効にするか。
 - DeSmuME上で実行するチートは `exec.lua` の `runtime_cheat_names` で指定する。
 
-#### `tools/scripts/ar.ts`
-TypeScript版のビルド＆ARコード生成エンジン。
+#### `tools/scripts/arm.ts`
+ARM 命令の組み立てと C モジュールのコンパイル。
+- **命令の組み立て**: `insn("cmp r0, #7")` / `jump(at, target)` / `call(at, target)` で命令コードを生成。
 - **コマンドの実行**: `make` コマンドを呼び出し、C言語ファイルをコンパイル・リンクさせる。
 - **バイナリの抽出**: 生成された `.bin` ファイルとシンボル情報を読み込む。
-- **ARコード生成**: バイナリデータをAction Replayの形式 (Eコードなど) に変換。
+
+#### `tools/scripts/ar.ts`
+Action Replay コードの生成。
+- **ARコード生成**: `CodeBuilder` で条件・書き込み・パッチなどの AR コードを組み立てる。
+- **型定義**: 書き換え対象、フック、コンパイル済みモジュールの型を定義。
+
+#### `tools/scripts/ram.ts`
+コード領域と BSS 領域の配置管理。
+- **配置管理**: `RamAllocator` がコードと BSS のアドレスを管理する。
+- **フック生成**: コンパイル済みモジュールのトランポリンとフックコードを組み立てる。
 
 #### `tools/scripts/output.ts`
 `writeOutputs({ rootDir, databaseName, games })` で以下をまとめて出力する。
@@ -241,7 +251,7 @@ Lua Language Server 向けのDeSmuME Lua API定義。編集ツールの補完用
 #### `makefile`
 通常は編集する必要はない。
 `make`（または `make all`）で `build.ts` を実行して `dist/` にチート一式を出力する。
-`tools/scripts/ar.ts` からは `make module SRC=... ADDR=... BSS=...` のようにモジュール指定で呼び出され、指定されたソースコードを指定されたアドレス向けにビルドするように設計されている。
+`tools/scripts/arm.ts` からは `make module SRC=... ADDR=... BSS=...` のようにモジュール指定で呼び出され、指定されたソースコードを指定されたアドレス向けにビルドするように設計されている。
 
 ## ベアメタル
 
@@ -305,8 +315,8 @@ const myCheat = new CodeBuilder(
 		{
 			symbol: "RunMyCode",                       // 呼び出す C 関数のシンボル名
 			at: 0x02001830,                            // フックを挿入するアドレス
-			expected: insn(0xe8bd8010, "ldmia sp!, {r4, pc}"), // 上書きされる元の命令
-			returnWith: insn(0xe8bd8010, "ldmia sp!, {r4, pc}"), // フック後の命令
+			expected: insn("ldmia sp!, {r4, pc}"), // 上書きされる元の命令
+			returnWith: insn("ldmia sp!, {r4, pc}"), // フック後の命令
 		},
 	]),
 );
@@ -314,6 +324,8 @@ const myCheat = new CodeBuilder(
 
 - `expected`: フック対象の命令。実際の命令と一致したときだけフックが適用される（バージョン違いの事故防止）。
 - `returnWith` / `resumeAt`: フック後の動作。`returnWith` は指定された命令を実行し、`resumeAt` は指定アドレスへジャンプする。どちらも省略すると、元の場所から再開する。
+
+`insn("cmp r0, #7")` はビルド時に ARM アセンブラで組み立てて命令値を作る。分岐命令は `jump(at, target)` / `call(at, target)` が `Instruction` を返す。同じ命令でも複数のエンコーディングがあり得るため、`expected` はゲームの実バイトと一致しないとフックが適用されない点に注意する。
 
 トランポリンコード（レジスタ退避 → C 関数呼び出し → 復帰）は自動生成される。
 
@@ -365,18 +377,18 @@ code
 ```ts
 code.override(code.sym("ArenaImageSwitcher"), {
 	at: 0x0206ce20,
-	expected: insn(0xe3500007, "cmp r0, #7"),
+	expected: insn("cmp r0, #7"),
 	resumeAt: 0x0206cf68,
 });
 
 code.redirectFunction(code.sym("DrawNumbers"), {
 	at: 0x02090d48,
-	expected: insn(0xe92d41f0, "stmdb sp!, {r4-r8, lr}"),
+	expected: insn("stmdb sp!, {r4-r8, lr}"),
 });
 
 code.disableFunction({
 	at: 0x020904c8,
-	expected: insn(0xe92d4ff8, "stmdb sp!, {r3-r11, lr}"),
+	expected: insn("stmdb sp!, {r3-r11, lr}"),
 });
 
 code.retargetCall(0x020c42a0, 0x0200b8a4, code.sym("RandiWithUpdate"));
