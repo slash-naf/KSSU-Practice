@@ -47,22 +47,16 @@ export function writeOutputs(options: OutputOptions): void {
 
 	let updated = false;
 	for (const game of games) {
+		const arContent = game.cheats.map((cheat) => cheat.code.toString(cheat.name)).join("");
+		const arPath = path.join(distDir, `${game.id}.txt`);
+		updated = writeOutputFile(arPath, arContent) || updated;
+
 		const dctPath = path.join(distDir, game.dctFileName);
 		updated = writeOutputFile(dctPath, writeDct(game)) || updated;
 	}
 
 	const usrCheatPath = path.join(distDir, "usrcheat.dat");
-	updated =
-		writeOutputFile(usrCheatPath, writeUsrCheat(databaseName, games)) ||
-		updated;
-
-	const arContent = games
-		.flatMap((game) => game.cheats)
-		.map((cheat) => cheat.code.toString(cheat.name))
-		.join("");
-
-	const arPath = path.join(distDir, "cheats.ar");
-	updated = writeOutputFile(arPath, arContent) || updated;
+	updated = writeOutputFile(usrCheatPath, writeUsrCheat(databaseName, games)) || updated;
 
 	console.log(updated ? "dist: updated" : "dist: up to date");
 }

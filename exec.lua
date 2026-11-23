@@ -29,8 +29,9 @@ if status ~= 0 and status ~= true then
 	error("Build failed (exit code: " .. tostring(status) .. ")")
 end
 
--- 実行するチートを読み込む
-local runtime_cheats = ar.load("dist/cheats.ar", runtime_cheat_names)
+-- 実行するチートを読み込む (起動中のゲームIDに対応するファイルを使う)
+local game_id = string.upper(emu.gamecode())
+local runtime_cheats = ar.load("dist/" .. game_id .. ".txt", runtime_cheat_names)
 for _, cheat in ipairs(runtime_cheats) do
 	print(string.format("%s (%d words)", cheat.name, #cheat.codes))
 end

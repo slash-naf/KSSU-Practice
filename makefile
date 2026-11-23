@@ -50,23 +50,28 @@ module: $(BUILD) $(BIN) $(SYMBOLS)
 typecheck:
 	@npx tsc --noEmit
 
-# dist/cheats.ar と dist/backup/cheats.ar の差分を確認する 
+# dist/*.txt と dist/backup/*.txt の差分を確認する
 diff:
-	@if [ ! -f $(DIST)/cheats.ar ]; then \
-		echo "Missing: $(DIST)/cheats.ar (run make first)"; \
-	elif [ ! -f $(DIST)/backup/cheats.ar ]; then \
-		echo "No backup: $(DIST)/backup/cheats.ar (nothing changed yet)"; \
-	elif diff -u $(DIST)/backup/cheats.ar $(DIST)/cheats.ar; then \
-		echo "No differences: $(DIST)/cheats.ar"; \
-	else \
-		status=$$?; \
-		if [ $$status -eq 1 ]; then \
-			echo "Differences found: $(DIST)/backup/cheats.ar -> $(DIST)/cheats.ar"; \
+	@found=0; \
+	for f in $(DIST)/*.txt; do \
+		[ -e "$$f" ] || continue; \
+		found=1; \
+		b="$(DIST)/backup/$$(basename "$$f")"; \
+		if [ ! -f "$$b" ]; then \
+			echo "No backup: $$b (nothing changed yet)"; \
+		elif diff -u "$$b" "$$f"; then \
+			echo "No differences: $$f"; \
 		else \
-			echo "diff failed (exit $$status)"; \
-			exit $$status; \
+			status=$$?; \
+			if [ $$status -eq 1 ]; then \
+				echo "Differences found: $$b -> $$f"; \
+			else \
+				echo "diff failed (exit $$status)"; \
+				exit $$status; \
+			fi; \
 		fi; \
-	fi
+	done; \
+	[ $$found -eq 1 ] || echo "Missing: $(DIST)/*.txt (run make first)"
 
 # ビルドディレクトリ作成
 $(BUILD):
