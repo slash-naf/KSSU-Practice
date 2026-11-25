@@ -158,7 +158,7 @@ TypeScriptのビルドを実行し、生成されたARコードを読み込ん�
 #### `build.ts`
 ビルド設定とチートの一覧を記述するメインスクリプト。
 メモリ配置、モジュールの読み込み、フックの設定、各チートの生成を行う。
-`.dct` / `usrcheat.dat` / ARコード (`<ゲームID>.txt`) の出力は `writeOutputs` に任せる。
+`.dct` / `usrcheat.dat` / `<ゲームID>.txt` の出力は `writeOutputs` に任せる。各フォーマットへの変換は `Game` クラスの `toString()` / `toDct()` / `Game.toUsrCheat()` が担当する。
 
 ゲームごとのメタ情報（ゲームID、CRC、ゲーム名、シリアル、`.dct` ファイル名）とチート一覧は `Game` クラスで定義し、`games` 配列に追加する。
 `games` に複数のゲームを追加すると、ゲームごとに `.dct` が出力され、すべてのゲームが `usrcheat.dat` に含まれる。
@@ -214,9 +214,8 @@ Action Replay コードの生成。
 
 #### `tools/scripts/formats/`
 チート・ゲーム情報と出力フォーマットの実装。
-- `cheat.ts`: チートの `Cheat` インターフェースと、ゲームのメタ情報（ID、CRC、ゲーム名、シリアル、`.dct` ファイル名）・チート一覧を保持する `Game` クラス。
-- `dct.ts`: `writeDct(game)` で1ゲーム分の DeSmuME用チートファイル (`.dct`) を生成。
-- `usrcheat.ts`: `writeUsrCheat(databaseName, games)` で複数ゲームを含むR4用チートデータベース (`usrcheat.dat`) を生成。
+- `cheat.ts`: チートの `Cheat` インターフェースと、ゲームのメタ情報（ID、CRC、ゲーム名、シリアル、`.dct` ファイル名）・チート一覧を保持する `Game` クラス。変換は `game.toString()`（`<ゲームID>.txt`）、`game.toDct()`（DeSmuME用 `.dct`）、`Game.toUsrCheat(databaseName, games)`（R4用 `usrcheat.dat`）で行う。
+- `usrcheat.ts`: `Game.toUsrCheat()` が使う `usrcheat.dat` フォーマットの実装。
 
 #### `tools/desmume/ActionReplay.lua`
 生成済みARコードの読み込みと実行のみを行うモジュール。

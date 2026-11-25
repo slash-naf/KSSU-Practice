@@ -1,4 +1,5 @@
 import type { CodeBuilder } from "../ar.ts";
+import { serializeUsrCheat } from "./usrcheat.ts";
 
 /** ビルド時に組み立てるチート定義 */
 export interface Cheat {
@@ -41,5 +42,27 @@ export class Game {
 		this.serial = options.serial;
 		this.dctFileName = options.dctFileName;
 		this.cheats = options.cheats;
+	}
+
+	/** Action Replay コード (`<ゲームID>.txt`) を生成する */
+	toString(): string {
+		return this.cheats.map((cheat) => `[${cheat.name}]\r\n${cheat.code.toString()}`).join("");
+	}
+
+	/** DeSmuME 用チートファイル (`.dct`) を生成する */
+	toDct(): string {
+		return [
+			"; DeSmuME cheats file. VERSION 2.000",
+			`Name=${this.name}`,
+			`Serial=${this.serial}`,
+			"",
+			"; cheats list",
+			...this.cheats.map((cheat) => `AR ${cheat.enabled ? 1 : 0} ${cheat.code.toString("", ",", " ;")}${cheat.name}`),
+		].join("\r\n") + "\r\n\r\n";
+	}
+
+	/** 複数ゲームを含む R4 形式のチートデータベース (`usrcheat.dat`) を生成する */
+	static toUsrCheat(databaseName: string, games: readonly Game[]): Buffer {
+		return serializeUsrCheat(databaseName, games);
 	}
 }

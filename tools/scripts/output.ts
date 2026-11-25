@@ -1,9 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { Game } from "./formats/cheat.ts";
-import { writeDct } from "./formats/dct.ts";
-import { writeUsrCheat } from "./formats/usrcheat.ts";
+import { Game } from "./formats/cheat.ts";
 
 export interface OutputOptions {
 	/** プロジェクトのルートディレクトリ */
@@ -47,16 +45,15 @@ export function writeOutputs(options: OutputOptions): void {
 
 	let updated = false;
 	for (const game of games) {
-		const arContent = game.cheats.map((cheat) => cheat.code.toString(cheat.name)).join("");
 		const arPath = path.join(distDir, `${game.id}.txt`);
-		updated = writeOutputFile(arPath, arContent) || updated;
+		updated = writeOutputFile(arPath, game.toString()) || updated;
 
 		const dctPath = path.join(distDir, game.dctFileName);
-		updated = writeOutputFile(dctPath, writeDct(game)) || updated;
+		updated = writeOutputFile(dctPath, game.toDct()) || updated;
 	}
 
 	const usrCheatPath = path.join(distDir, "usrcheat.dat");
-	updated = writeOutputFile(usrCheatPath, writeUsrCheat(databaseName, games)) || updated;
+	updated = writeOutputFile(usrCheatPath, Game.toUsrCheat(databaseName, games)) || updated;
 
 	console.log(updated ? "dist: updated" : "dist: up to date");
 }

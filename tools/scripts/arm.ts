@@ -2,45 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, execSync } from "node:child_process";
 
-export const U8_MAX = 0xFF;
-export const U16_MAX = 0xFFFF;
-export const U32_MAX = 0xFFFFFFFF;
-
 // ARM 命令
 export const ARM_PUSH = 0xE92D5FFF; // stmdb r13!,{r0-r12,r14}
 export const ARM_POP = 0xE8BD5FFF; // ldmia r13!,{r0-r12,r14}
 export const ARM_RET = 0xE12FFF1E; // bx r14
 
 /** 16進数表記にする */
-export const hex = (value: number, width = 8): string => value.toString(16).toUpperCase().padStart(width, "0");
+export const hex = (value: number, width = 8): string => (value >>> 0).toString(16).toUpperCase().padStart(width, "0");
 
-export function assertU32(value: number, label: string): number {
-	if (!Number.isInteger(value) || value < 0 || value > U32_MAX) {
-		throw new Error(
-			`${label} must be a 32bit unsigned integer: ${String(value)}`,
-		);
-	}
-	return value;
-}
-
-export function assertRange(value: number, max: number, label: string): number {
-	if (!Number.isInteger(value) || value < 0 || value > max) {
-		throw new Error(
-			`${label} must be in 0x00000000..0x${hex(max)}: ${String(value)}`,
-		);
-	}
-	return value;
-}
-
-export function assertAligned(
-	addr: number,
-	alignment: number,
-	label: string,
-): void {
-	if (addr % alignment !== 0) {
-		throw new Error(
-			`${label} must be ${alignment}-byte aligned: 0x${hex(addr)}`,
-		);
+export function assertAddr(addr: number, alignment: number, label = "Address") {
+	if (addr % alignment !== 0 || addr < 0x00000000 || 0x0FFFFFFF < addr) {
+		throw new Error(`${label} must be ${alignment}-byte aligned in 0x00000000..0x0FFFFFFF: 0x${hex(addr)}`);
 	}
 }
 
@@ -91,8 +63,11 @@ export function insn(text: string): Instruction {
 }
 
 /** 分岐命令 (b / bl) を組み立てる */
-const branch = (opcode: number) => (from: number, to: number): Instruction => ((opcode + ((((to - from) >>> 2) - 2) & 0x00ffffff)) >>> 0) as Instruction;
-
+const branch = (opcode: number) => (from: number, to: number): Instruction => {
+	assertAddr(from, 4);
+	assertAddr(to, 4);
+	return opcode + (((to - from) / 4 - 2) & 0x00ffffff) as Instruction;
+};
 export const jump = branch(0xea000000); // b
 export const call = branch(0xeb000000); // bl
 

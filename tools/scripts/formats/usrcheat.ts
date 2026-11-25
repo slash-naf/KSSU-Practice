@@ -11,11 +11,11 @@ function padTo4(buffer: Buffer): Buffer {
 	return Buffer.concat([buffer, Buffer.alloc(4 - remainder)]);
 }
 
-function writeString(value: string): Buffer {
+function serializeString(value: string): Buffer {
 	return padTo4(Buffer.concat([Buffer.from(value, "utf8"), Buffer.from([0])]));
 }
 
-function writeCheat(cheat: Cheat): Buffer[] {
+function serializeCheat(cheat: Cheat): Buffer[] {
 	const nameAndComment = padTo4(
 		Buffer.concat([
 			Buffer.from(cheat.name, "utf8"),
@@ -24,26 +24,28 @@ function writeCheat(cheat: Cheat): Buffer[] {
 		]),
 	);
 
+	const words = cheat.code.assert();
+
 	// アイテム全体の 4byte チャンク数 (ヘッダ 1 + 名前/コメント + コード)
-	const chunks = nameAndComment.length / 4 + 1 + cheat.code.words.length;
+	const chunks = nameAndComment.length / 4 + 1 + words.length;
 
 	const itemHeader = Buffer.alloc(4);
 	itemHeader.writeUInt16LE(chunks, 0);
 	itemHeader.writeUInt16LE(cheat.enabled ? CHEAT_ENABLED_FLAG : 0, 2);
 
 	const codeLength = Buffer.alloc(4);
-	codeLength.writeUInt32LE(cheat.code.words.length, 0);
+	codeLength.writeUInt32LE(words.length, 0);
 
-	const code = Buffer.alloc(cheat.code.words.length * 4);
-	for (let i = 0; i < cheat.code.words.length; i++) {
-		code.writeUInt32LE(cheat.code.words[i] >>> 0, i * 4);
+	const code = Buffer.alloc(words.length * 4);
+	for (let i = 0; i < words.length; i++) {
+		code.writeUInt32LE(words[i], i * 4);
 	}
 
 	return [itemHeader, nameAndComment, codeLength, code];
 }
 
 /** 1ゲーム分のチートデータブロックを生成する */
-function writeGame(game: Game): Buffer {
+function serializeGame(game: Game): Buffer {
 	const gameHeader = Buffer.alloc(4);
 	gameHeader.writeUInt16LE(game.cheats.length, 0);
 	gameHeader.writeUInt16LE(GAME_ENABLED_FLAG, 2);
@@ -52,18 +54,18 @@ function writeGame(game: Game): Buffer {
 	masterCode.writeUInt32LE(1, 4); // 既定値: 00000000 00000001 ...
 
 	const parts: Buffer[] = [
-		writeString(`${game.name}\n`),
+		serializeString(`${game.name}\n`),
 		gameHeader,
 		masterCode,
 	];
 	for (const cheat of game.cheats) {
-		parts.push(...writeCheat(cheat));
+		parts.push(...serializeCheat(cheat));
 	}
 	return Buffer.concat(parts);
 }
 
 /** 複数ゲームを含む R4 形式の usrcheat.dat を生成する */
-export function writeUsrCheat(
+export function serializeUsrCheat(
 	databaseName: string,
 	games: readonly Game[],
 ): Buffer {
@@ -77,7 +79,7 @@ export function writeUsrCheat(
 	// ゲームポインタの直後に 16byte の終端ブロックを置く
 	const firstGameOffset = HEADER_SIZE + (games.length + 1) * GAME_POINTER_SIZE;
 
-	const bodies = games.map(writeGame);
+	const bodies = games.map(serializeGame);
 	const pointers: Buffer[] = [];
 	let offset = firstGameOffset;
 	for (let i = 0; i < games.length; i++) {
@@ -86,7 +88,7 @@ export function writeUsrCheat(
 
 		const pointer = Buffer.alloc(GAME_POINTER_SIZE);
 		pointer.write(game.id, 0, "ascii");
-		pointer.writeUInt32LE(game.crc >>> 0, 4);
+		pointer.writeUInt32LE(game.crc, 4);
 		pointer.writeUInt32LE(offset, 8);
 		pointers.push(pointer);
 

@@ -1,7 +1,7 @@
 import {
 	ARM_POP,
 	ARM_PUSH,
-	assertAligned,
+	assertAddr,
 	call,
 	compile,
 	hex,
@@ -85,7 +85,7 @@ export class RamAllocator {
 				`Hook "${spec.symbol}": returnWith and resumeAt cannot be used together`,
 			);
 		}
-		assertAligned(spec.at, 4, `Hook "${spec.symbol}" address`);
+		assertAddr(spec.at, 4, `Hook "${spec.symbol}" address`);
 
 		const target = resolveSymbol(mod.symbols, spec.symbol, mod.path);
 		const expected = spec.expected;

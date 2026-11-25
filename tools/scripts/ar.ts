@@ -1,11 +1,6 @@
 import {
 	ARM_RET,
-	U8_MAX,
-	U16_MAX,
-	U32_MAX,
-	assertAligned,
-	assertRange,
-	assertU32,
+	assertAddr,
 	call,
 	hex,
 	jump,
@@ -89,19 +84,23 @@ export class CodeBuilder {
 		return resolveSymbol(this.symbols, name, this.symbolSource);
 	}
 
-	private append(values: readonly number[]): this {
-		for (const value of values) this.words.push(assertU32(value, "code word"));
+	private append(words: readonly number[]): this {
+		if (words.length % 2 !== 0) throw new Error("append: odd code word count");
+		for (const word of words) this.words.push(word >>> 0);
 		return this;
 	}
 
 	/** ARコードの2ワードを追加する。prefix はコード種別、addr はアドレス、value は値 */
 	private arCode(prefix: number, addr: number, value: number): this {
-		return this.append([(prefix * 0x10000000 + addr) >>> 0, value >>> 0]);
+		return this.append([(prefix << 28) + addr, value]);
 	}
 
 	/** 書き込みコード (prefix: 0=32bit, 1=16bit, 2=8bit) */
 	private write(prefix: 0 | 1 | 2) {
-		return (addr: number, value: number): this => this.arCode(prefix, assertU32(addr, "write address"), assertRange(value, [U32_MAX, U16_MAX, U8_MAX][prefix], "write value"));
+		return (addr: number, value: number): this => {
+			assertAddr(addr, [4, 2, 1][prefix], `${[32, 16, 8][prefix]}bit write address`);
+			return this.arCode(prefix, addr, value);
+		};
 	}
 
 	write32 = this.write(0);
@@ -117,18 +116,17 @@ export class CodeBuilder {
 		op: number,
 		addr: number,
 		value: number,
-		mask = bits === 8 ? U8_MAX : U16_MAX,
+		mask = (1 << bits) - 1,
 	): this {
-		assertAligned(addr, bits / 8, `${bits}bit condition address`);
-		const base = assertU32(addr, "condition address");
+		assertAddr(addr, bits / 8, `${bits}bit condition address`);
 		if (bits === 32) {
-			this.arCode(op, base, assertU32(value, "condition value"));
+			this.arCode(op, addr, value);
 		} else {
 			const shift = (addr & 1) * 8;
-			const max = bits === 8 ? U8_MAX : U16_MAX;
-			const m = assertRange(mask, max, `${bits}bit condition mask`) << shift;
-			const v = assertRange(value, max, `${bits}bit condition value`) << shift;
-			this.arCode(op + 4, base & ~1, v + ((~m & U16_MAX) << 16));
+			const max = (1 << bits) - 1;
+			const m = (mask & max) << shift;
+			const v = (value & max) << shift;
+			this.arCode(op + 4, addr & ~1, (~m << 16) + v);
 		}
 		this.openIf = true;
 		return this;
@@ -183,12 +181,13 @@ export class CodeBuilder {
 	 */
 	patch({ at, expected }: RewriteTarget, words: readonly number[]): this {
 		if (words.length == 0) throw new Error("patch: words is empty");
+		assertAddr(at, 4, "patch destination");
 		if (expected === undefined) this.ifNe32(at, words[0]);
 		else this.ifEq32(at, expected);
 
 		if (words.length > 3) {
 			const padded = words.length % 2 === 1 ? [...words, 0] : words;
-			this.arCode(0xe, assertU32(at, "patch destination"), words.length * 4,).append(padded);
+			this.arCode(0xe, at, words.length * 4).append(padded);
 		} else {
 			words.forEach((word, i) => this.write32(at + i * 4, word));
 		}
@@ -246,18 +245,15 @@ export class CodeBuilder {
 		]);
 	}
 
-	toString(name: string): string {
-		if (this.openIf) {
-			throw new Error(`Unclosed condition in "${name}": call endAllIf()`);
-		}
-		if (this.words.length % 2 !== 0) {
-			throw new Error(`Odd code word count in "${name}"`);
-		}
+	assert(): number[] {
+		if (this.openIf) throw new Error(`Unclosed condition: call endAllIf()`);
+		if (this.words.length % 2 !== 0) throw new Error("Odd code word count");
+		if (this.words.length === 0) throw new Error("Words is empty");
+		return this.words;
+	}
 
-		const lines = [`[${name}]`];
-		for (let i = 0; i < this.words.length; i += 2) {
-			lines.push(`${hex(this.words[i])} ${hex(this.words[i + 1])}`);
-		}
-		return `${lines.join("\r\n")}\r\n`;
+	toString(sep1: string = " ", sep2: string = "\r\n", last?: string): string {
+		const words = this.assert();
+		return words.map((word, index) => `${hex(word)}${index !== words.length - 1 ? (index % 2 === 0 ? sep1 : sep2) : (last ?? sep2)}`).join("");
 	}
 }
