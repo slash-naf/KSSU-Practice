@@ -547,35 +547,17 @@ void MixStep(void){
 }
 
 //残機描画関数(0x02090D48)の中身を書き換えて、show配列の数値を下画面に描画する
-extern void draw_image(int a, int img, int b, int x, int y, int c);
-#define NUMBER_IMAGES 0x021E2668
-void DrawNumbers(int some_addr, int x_pos, int y_pos, int lives_){
-	(void)some_addr; (void)x_pos; (void)lives_;
-	int x = 0x3C - 19;
-
+extern void* draw_image(int key, const void* pieces, uint32_t flags, int16_t x, int16_t y, int engine);
+void DrawNumbers(void* context, int16_t x_pos, int16_t y_pos, uint32_t lives_){
+	(void)context; (void)x_pos; (void)lives_;
+	// 元の残機描画と同じ relocation 済み画像テーブル。ヒープ上の固定アドレスを使わない。
+	const void* const* digits = hudCommonSprites->images + 0x39;
 	for(int i = 0; i < 4; i++){
-		unsigned int num = show[i];
-
-		//numが4桁を超える場合は9999
-		unsigned int digit = 10000;
-		if(num >= digit){
-			num = digit - 1;
+		uint32_t num = show[i] > 9999 ? 9999 : show[i];
+		for(int j = 3; j >= 0; j--){
+			uint32_t quotient = (num * 0xCCCD) >> 19; // 0..9999の/10を計算
+			draw_image(0x78, digits[num - quotient * 10], 0, 41 + 48 * i + 10 * j, y_pos, 1);
+			num = quotient;
 		}
-		//各桁の描画
-		do{
-			digit = (digit * 205) >> 11;	//digit /= 10
-
-			int img = NUMBER_IMAGES;
-			while(num >= digit){
-				num -= digit;
-				img += 8;
-			}
-
-			draw_image(0x78, img, 0, x, y_pos, 1);
-
-			x += 10;
-		}while(digit > 1);
-
-		x += 8;
 	}
 }

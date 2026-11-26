@@ -19,7 +19,7 @@ static uint32_t ghost_buffers[1 + MAX_SAVED_RUNS][MAX_GHOST_FRAMES];
 #define CULL_MARGIN    32
 
 // OAM スロット設定
-#define GHOST_OAM_INDEX 127 // ゲーム側スプライトとの衝突を避けるため末尾スロットを使用
+#define GHOST_OAM_INDEX 127 // 末尾を借用する。予約済みではなく、128OBJ使用時の競合は未解決。
 
 // ゲーム内常駐の公式「星（スター）」アイコン設定 (16x16スプライト)
 // DISPCNTの1D Boundary 256バイトモードにおける正規タイル番号 (Tile 222: 222*256 = 56,832 = 0xDE00)
@@ -42,11 +42,8 @@ typedef struct {
 	uint16_t attr0;
 	uint16_t attr1;
 	uint16_t attr2;
-	uint16_t attr3;
+	uint16_t affine; // 4エントリで1行列を共有する係数。通常OBJでも書き換えない。
 } OAMEntry;
-
-// ハードウェアOAM (Main Engine: 0x07000000)
-#define HW_OAM ((volatile OAMEntry*)0x07000000)
 
 // メインRAM上のShadow OAMバッファ (0x0203F898)
 #define SHADOW_OAM ((volatile OAMEntry*)0x0203F898)
@@ -101,22 +98,16 @@ static uint32_t access_clock = 0; // LRU置き換え用タイムスタンプ
 // 内部関数 (ヘルパー)
 // ============================================================================
 
-// ゴーストスプライトを非表示にする (HW_OAM / SHADOW_OAM 両対応)
+// QSの入力フックはOAM構築後・転送前。直後の0200171Cがhardwareへコピーする。
+// ResetGhostも同じQS経路から呼ぶ。8バイト代入は行列31のPDまで壊すので禁止。
 static inline void HideGhost(void){
-	HW_OAM[GHOST_OAM_INDEX].attr0     = OBJ_DISABLE;
 	SHADOW_OAM[GHOST_OAM_INDEX].attr0 = OBJ_DISABLE;
 }
 
-// ゴーストスプライトをOAMに設定・表示する (HW_OAM / SHADOW_OAM 両対応)
 static inline void ShowGhost(int screen_x, int screen_y){
-	OAMEntry e = {
-		(uint16_t)((screen_y & 0x00FF) | OBJ_MODE_NORMAL),
-		(uint16_t)((screen_x & 0x01FF) | OBJ_SIZE_16X16),
-		(uint16_t)(STAR_TILE_INDEX | (STAR_PAL_INDEX << 12) | OBJ_PRIORITY_2),
-		0
-	};
-	HW_OAM[GHOST_OAM_INDEX]     = e;
-	SHADOW_OAM[GHOST_OAM_INDEX] = e;
+	SHADOW_OAM[GHOST_OAM_INDEX].attr0 = (screen_y & 0x00FF) | OBJ_MODE_NORMAL;
+	SHADOW_OAM[GHOST_OAM_INDEX].attr1 = (screen_x & 0x01FF) | OBJ_SIZE_16X16;
+	SHADOW_OAM[GHOST_OAM_INDEX].attr2 = STAR_TILE_INDEX | (STAR_PAL_INDEX << 12) | OBJ_PRIORITY_2;
 }
 
 // 画面内描画範囲内かどうかを判定 (DS画面 256x192, マージン +-32ドット)
