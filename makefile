@@ -3,8 +3,9 @@ BUILD       := build
 DIST        := dist
 SRC         ?= source/main.c
 ADDR        ?= 0x023FE000
-NAME        := $(basename $(notdir $(SRC)))
+NAME        := $(subst /,__,$(basename $(patsubst source/%,%,$(SRC))))
 OBJ         := $(BUILD)/$(NAME).o
+DEP         := $(BUILD)/$(NAME).d
 BIN         := $(BUILD)/$(NAME).bin
 SYMBOLS     := $(BUILD)/$(NAME).txt
 
@@ -18,7 +19,7 @@ NM          := $(PREFIX)nm
 
 # --- フラグ設定 ---
 ARCH        := -mcpu=arm946e-s -march=armv5te -marm
-CFLAGS      := $(ARCH) -Os -ffreestanding -fomit-frame-pointer -Wall -Wextra -Werror -fno-strict-aliasing
+CFLAGS      := $(ARCH) -Os -ffreestanding -fomit-frame-pointer -Wall -Wextra -Werror -fno-strict-aliasing -MMD -MP
 LDFLAGS     := $(ARCH) -nostartfiles -nostdlib -T linker.ld -Wl,-Map,$(BUILD)/$(NAME).map -Wl,--defsym=START_ADDR=$(ADDR)
 
 # BSS変数が設定されている場合、BSS_ADDRシンボルを定義
@@ -82,9 +83,11 @@ $(PARAMS): | $(BUILD)
 	@echo "$(CURR_PARAMS)" > $@
 
 # コンパイル
-$(OBJ): $(SRC)
+$(OBJ): $(SRC) | $(BUILD)
 	@echo "Compiling $<..."
 	@$(CC) $(CFLAGS) -c $< -o $@
+
+-include $(DEP)
 
 # リンク (コード変更時・リンカ変更時・アドレス変更時に再リンク)
 $(BUILD)/$(NAME).elf: $(OBJ) linker.ld $(PARAMS)

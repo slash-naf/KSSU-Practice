@@ -32,28 +32,43 @@ function writeOutputFile(filePath: string, data: string | Buffer): boolean {
 		fs.copyFileSync(filePath, backupPath);
 	}
 
-	fs.writeFileSync(filePath, data);
+	fs.writeFileSync(filePath, next);
 	return true;
 }
 
 /** チート一式を dist に出力する */
 export function writeOutputs(options: OutputOptions): void {
 	const { rootDir, databaseName, games } = options;
-	const distDir = path.join(rootDir, "dist");
+	const distDir = path.resolve(rootDir, "dist");
+
+	// 全出力を先にメモリ上で構築・検証してから書き込む (途中失敗による不整合を防止)
+	const planned: { filePath: string; data: string | Buffer }[] = [];
+	const seen = new Set<string>();
+	const stage = (fileName: string, data: string | Buffer) => {
+		const filePath = path.resolve(distDir, fileName);
+		if (path.dirname(filePath) !== distDir) {
+			throw new Error(`Output file must reside directly in dist/: "${fileName}"`);
+		}
+		const key = process.platform === "win32" ? filePath.toLowerCase() : filePath;
+		if (seen.has(key)) {
+			throw new Error(`Duplicate output file path: "${fileName}"`);
+		}
+		seen.add(key);
+		planned.push({ filePath, data });
+	};
+
+	for (const game of games) {
+		stage(`${game.id}.txt`, game.toString());
+		stage(game.dctFileName, game.toDct());
+	}
+	stage("usrcheat.dat", Game.toUsrCheat(databaseName, games));
 
 	fs.mkdirSync(distDir, { recursive: true });
 
 	let updated = false;
-	for (const game of games) {
-		const arPath = path.join(distDir, `${game.id}.txt`);
-		updated = writeOutputFile(arPath, game.toString()) || updated;
-
-		const dctPath = path.join(distDir, game.dctFileName);
-		updated = writeOutputFile(dctPath, game.toDct()) || updated;
+	for (const { filePath, data } of planned) {
+		updated = writeOutputFile(filePath, data) || updated;
 	}
-
-	const usrCheatPath = path.join(distDir, "usrcheat.dat");
-	updated = writeOutputFile(usrCheatPath, Game.toUsrCheat(databaseName, games)) || updated;
 
 	console.log(updated ? "dist: updated" : "dist: up to date");
 }

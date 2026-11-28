@@ -190,7 +190,7 @@ writeOutputs({ rootDir, databaseName, games });
 
 #### `tools/scripts/arm.ts`
 ARM 命令の組み立てと C モジュールのコンパイル。
-- **命令の組み立て**: `insn("cmp r0, #7")` / `jump(at, target)` / `call(at, target)` で命令コードを生成。
+- **命令の組み立て**: `insn("cmp r0, #7")` / `insn("b 0x020b5824", at)` で命令コードを生成（内部用の `jump(at, target)` / `call(at, target)` も提供）。
 - **コマンドの実行**: `make` コマンドを呼び出し、C言語ファイルをコンパイル・リンクさせる。
 - **バイナリの抽出**: 生成された `.bin` ファイルとシンボル情報を読み込む。
 
@@ -279,17 +279,20 @@ C言語でコードを書き、それをゲーム内で実行するまでの一�
 ### コーディング
 
 `source` フォルダ内に `.c` ファイルを作成し、実行したい処理の関数を記述する。
-第1引数にはフック時にレジスタを退避したメモリへのポインタ（`int32_t* r`）が渡される。`r0` から `r12` はそのまま `r[0]` から `r[12]`、`r14`（戻り先アドレス lr）は `r[13]` に対応しており、元のレジスタの値を参照したり書き換えたりできる。
+フック用のトランポリンは `stmdb sp!, {r0-r12, lr}` でレジスタをスタックに退避してから C 関数をそのまま呼び出し、`ldmia sp!, {r0-r12, lr}` で復元する（`r0` へのスタックポインタ渡しは行わない）。
+
+- フック地点の元の `r0`〜`r3` はそのまま残っているため、通常の引数や `register ... asm("r0")` で参照できる。
+- 退避済みのレジスタを参照・書き換えしたい場合は `register uint32_t* sp asm("sp");` 経由でスタック上（`sp[0]`〜`sp[12]` が `r0`〜`r12`、`sp[13]` が `lr`）にアクセスする（関数プロローグでスタックが確保される場合はオフセットに注意）。
+
 例として `source/MyCode.c` を作成する場合：
 
 ```c
 // source/MyCode.c
 #include <stdint.h>
 
-void RunMyCode(int32_t* r) {
+void RunMyCode(void) {
 	// ここに処理を書く
 	*(int32_t*)0x0205B3C0 = 9999999;
-	r[0] = 9999999; // 元の r0 レジスタの値を書き換える
 }
 ```
 
@@ -313,10 +316,10 @@ const myCheat = new CodeBuilder(
 	},
 	ram.createModule("MyCode.c", [
 		{
-			symbol: "RunMyCode",                       // 呼び出す C 関数のシンボル名
-			at: 0x02001830,                            // フックを挿入するアドレス
-			expected: insn("ldmia sp!, {r4, pc}"), // 上書きされる元の命令
-			returnWith: insn("ldmia sp!, {r4, pc}"), // フック後の命令
+			symbol: "RunMyCode",                 // 呼び出す C 関数のシンボル名
+			at: 0x02001830,                      // フックを挿入するアドレス
+			expected: "ldmia sp!, {r4, pc}",     // 上書きされる元の命令
+			returnWith: "ldmia sp!, {r4, pc}",   // フック後の命令
 		},
 	]),
 );
@@ -325,9 +328,12 @@ const myCheat = new CodeBuilder(
 - `expected`: フック対象の命令。実際の命令と一致したときだけフックが適用される（バージョン違いの事故防止）。
 - `returnWith` / `resumeAt`: フック後の動作。`returnWith` は指定された命令を実行し、`resumeAt` は指定アドレスへジャンプする。どちらも省略すると、元の場所から再開する。
 
-`insn("cmp r0, #7")` はビルド時に ARM アセンブラで組み立てて命令値を作る。分岐命令は `jump(at, target)` / `call(at, target)` が `Instruction` を返す。同じ命令でも複数のエンコーディングがあり得るため、`expected` はゲームの実バイトと一致しないとフックが適用されない点に注意する。
+`expected` や `returnWith`（および `patch` の命令配列）には `"cmp r0, #7"` や `"b 0x020b5824"` のような ARM アセンブリ文字列をそのまま渡す（ビルド時に `at` を使って ARM アセンブラ＋リンカで組み立てられる）。同じ命令でも複数のエンコーディングがあり得るため、`expected` はゲームの実バイトと一致しないとフックが適用されない点に注意する。
 
 トランポリンコード（レジスタ退避 → C 関数呼び出し → 復帰）は自動生成される。
+
+> [!WARNING]
+> 自動生成されるトランポリンは `CPSR`（N/Z/C/V のコンディションフラグ）を退避・復元しない。比較命令と条件分岐・条件実行命令の間など、フラグが生存している位置にはフックを挿入しないこと。また、`returnWith` / `resumeAt` を省略して元の命令をトランポリンへ複製する構成では、PC 相対命令（`b` / `bl` / `ldr [pc, ...]` 等）はそのまま移動できないためエラーになる。
 
 モジュールのシンボルはビルダーの `sym()` で取得する（存在しなければ例外）。`code.sym(...)` は自分のモジュール、`otherCheat.sym(...)` は別のチートのモジュールを参照する。
 
@@ -377,18 +383,18 @@ code
 ```ts
 code.override(code.sym("ArenaImageSwitcher"), {
 	at: 0x0206ce20,
-	expected: insn("cmp r0, #7"),
+	expected: "cmp r0, #7",
 	resumeAt: 0x0206cf68,
 });
 
 code.redirectFunction(code.sym("DrawNumbers"), {
 	at: 0x02090d48,
-	expected: insn("stmdb sp!, {r4-r8, lr}"),
+	expected: "stmdb sp!, {r4-r8, lr}",
 });
 
 code.disableFunction({
 	at: 0x020904c8,
-	expected: insn("stmdb sp!, {r3-r11, lr}"),
+	expected: "stmdb sp!, {r3-r11, lr}",
 });
 
 code.retargetCall(0x020c42a0, 0x0200b8a4, code.sym("RandiWithUpdate"));

@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 
 import { CodeBuilder } from "./tools/scripts/ar.ts";
-import { insn, jump } from "./tools/scripts/arm.ts";
 import { RamAllocator } from "./tools/scripts/ram.ts";
 import { Game, type Cheat } from "./tools/scripts/formats/cheat.ts";
 import { writeOutputs } from "./tools/scripts/output.ts";
@@ -51,7 +50,7 @@ const BUTTON = {
 function createKirbyCheats(): Cheat[] {
 	const ram = new RamAllocator(rootDir, 0x022c0000, 0x022c2000, 0x02368000);
 
-	// Mute (v3.3 の dct / usrcheat.dat に合わせて追加。Lua 実行時には適用しない)
+	// Mute
 	const mute = new CodeBuilder((code) => code.write8(0x0205e76c, 0));
 
 	// QSQL
@@ -61,7 +60,7 @@ function createKirbyCheats(): Cheat[] {
 			// ゲームモードに応じたリソースをロードする処理を上書き
 			code.override(code.sym("ArenaImageSwitcher"), {
 				at: 0x0206ce20,
-				expected: insn("cmp r0, #7"),
+				expected: "cmp r0, #7",
 				resumeAt: 0x0206cf68,
 			});
 
@@ -75,40 +74,40 @@ function createKirbyCheats(): Cheat[] {
 			// 数値描画
 			code.redirectFunction(code.sym("DrawNumbers"), {
 				at: 0x02090d48,
-				expected: insn("stmdb sp!, {r4-r8, lr}"),
+				expected: "stmdb sp!, {r4-r8, lr}",
 			});
 			// スコア・ゴールドを消す
 			code.disableFunction({
 				at: 0x020904c8,
-				expected: insn("stmdb sp!, {r3-r11, lr}"),
+				expected: "stmdb sp!, {r3-r11, lr}",
 			});
 			// タイマーを消す
 			code.disableFunction({
 				at: 0x020905a4,
-				expected: insn("stmdb sp!, {r4-r8, lr}"),
+				expected: "stmdb sp!, {r4-r8, lr}",
 			});
 			// vs～を消す
-			code.patch({ at: 0x0208e7e4, expected: insn("ldr r1, [r0, #0xC8]") }, [insn("mov r1, 0")])
+			code.patch({ at: 0x0208e7e4, expected: "ldr r1, [r0, #0xC8]" }, ["mov r1, 0"]);
 		},
 		ram.createModule("QSQL.c", [
 			{
 				// ボタン入力処理の関数の return にフック
 				symbol: "QS",
 				at: 0x02001830,
-				expected: insn("ldmia sp!, {r4, pc}"),
-				returnWith: insn("ldmia sp!, {r4, pc}"),
+				expected: "ldmia sp!, {r4, pc}",
+				returnWith: "ldmia sp!, {r4, pc}",
 			},
 			{
 				// ロードの進行状況の読み取りの直前にフック
 				symbol: "QL",
 				at: 0x02074ed8,
-				expected: insn("stmdb sp!, {r3, lr}"),
+				expected: "stmdb sp!, {r3, lr}",
 			},
 			{
 				// mix_cnt のカウントアップ
 				symbol: "MixStep",
 				at: 0x02111e68,
-				expected: insn("sub r1, r1, #1"),
+				expected: "sub r1, r1, #1",
 			},
 		]),
 	);
@@ -126,19 +125,19 @@ function createKirbyCheats(): Cheat[] {
 				// 定期乱数進み時に加算
 				symbol: "AddFromAdvanceSeed",
 				at: 0x0200b88c,
-				expected: insn("str r0, [r2, #0x4a4]"),
+				expected: "str r0, [r2, #0x4a4]",
 			},
 			{
 				// randi 時に加算 (8F周期を除外)
 				symbol: "AddFromRandi",
 				at: 0x0200b8d0,
-				expected: insn("str r1, [r3, #0x4a4]"),
+				expected: "str r1, [r3, #0x4a4]",
 			},
 			{
 				// ポピーブロスJr.自爆タイマー設定時に表示更新
 				symbol: "UpdateRNG",
 				at: 0x020b5804,
-				expected: jump(0x020b5804, 0x020b5824),
+				expected: "b 0x020b5824",
 				resumeAt: 0x020b5824,
 			},
 		]),
@@ -159,7 +158,7 @@ function createKirbyCheats(): Cheat[] {
 				// セーブデータ書き込み処理をフック
 				symbol: "HookSave",
 				at: 0x02026bd4,
-				expected: jump(0x02026bd4, 0x02026bf0),
+				expected: "b 0x02026bf0",
 				resumeAt: 0x02026bf0,
 			},
 		]),

@@ -3,22 +3,22 @@ import {
 	assertAddr,
 	call,
 	hex,
+	insn,
 	jump,
-	type Instruction,
 } from "./arm.ts";
 
 /** 書き換え対象。expected を省略すると words[0] と異なるときだけ書き込む。 */
 export interface RewriteTarget {
 	/** 書き換えるアドレス */
 	readonly at: number;
-	/** 書き換え前の命令 */
-	readonly expected?: Instruction;
+	/** 書き換え前の命令 (ARM アセンブリ文字列) */
+	readonly expected?: string;
 }
 
 /** フック／上書き後の戻り方。returnWith と resumeAt は併用不可 */
 export interface Continuation {
-	/** 戻り先で実行する命令 (通常は return 命令) */
-	returnWith?: Instruction;
+	/** 戻り先で実行する命令 (通常は return 命令の ARM アセンブリ文字列) */
+	returnWith?: string;
 	/** 戻り先アドレス */
 	resumeAt?: number;
 }
@@ -45,14 +45,13 @@ export function resolveSymbol(
 	name: string,
 	source: string,
 ): number {
-	const value = symbols[name];
-	if (value === undefined) {
+	if (!Object.hasOwn(symbols, name)) {
 		const available = Object.keys(symbols).sort().join(", ");
 		throw new Error(
 			`Symbol "${name}" not found in ${source}. Available: ${available}`,
 		);
 	}
-	return value;
+	return symbols[name];
 }
 
 /** Action Replay コード生成器 */
@@ -116,15 +115,15 @@ export class CodeBuilder {
 		op: number,
 		addr: number,
 		value: number,
-		mask = (1 << bits) - 1,
+		mask?: number,
 	): this {
 		assertAddr(addr, bits / 8, `${bits}bit condition address`);
 		if (bits === 32) {
 			this.arCode(op, addr, value);
 		} else {
 			const shift = (addr & 1) * 8;
-			const max = (1 << bits) - 1;
-			const m = (mask & max) << shift;
+			const max = 2 ** bits - 1;
+			const m = ((mask ?? max) & max) << shift;
 			const v = (value & max) << shift;
 			this.arCode(op + 4, addr & ~1, (~m << 16) + v);
 		}
@@ -179,17 +178,25 @@ export class CodeBuilder {
 	 * expected 省略時は words[0] と異なるときだけ書き込む。
 	 * 3 ワード以下は write32、それ以上は E コードを使う。
 	 */
-	patch({ at, expected }: RewriteTarget, words: readonly number[]): this {
-		if (words.length == 0) throw new Error("patch: words is empty");
+	patch({ at, expected }: RewriteTarget, words: readonly (number | string)[]): this {
+		if (this.openIf) {
+			throw new Error("patch: cannot be called inside an open condition (call endAllIf() first)");
+		}
+		if (words.length === 0) throw new Error("patch: words is empty");
 		assertAddr(at, 4, "patch destination");
-		if (expected === undefined) this.ifNe32(at, words[0]);
-		else this.ifEq32(at, expected);
 
-		if (words.length > 3) {
-			const padded = words.length % 2 === 1 ? [...words, 0] : words;
-			this.arCode(0xe, at, words.length * 4).append(padded);
+		const resolvedWords = words.map((word, i) =>
+			typeof word === "string" ? insn(word, at + i * 4) : word,
+		);
+		if (expected === undefined) this.ifNe32(at, resolvedWords[0]);
+		else this.ifEq32(at, insn(expected, at));
+
+		if (resolvedWords.length > 3) {
+			assertAddr(at + (resolvedWords.length - 1) * 4, 4, "patch end address");
+			const padded = resolvedWords.length % 2 === 1 ? [...resolvedWords, 0] : resolvedWords;
+			this.arCode(0xe, at, resolvedWords.length * 4).append(padded);
 		} else {
-			words.forEach((word, i) => this.write32(at + i * 4, word));
+			resolvedWords.forEach((word, i) => this.write32(at + i * 4, word));
 		}
 
 		return this.endAllIf();
@@ -213,11 +220,9 @@ export class CodeBuilder {
 				"override: resumeAt and returnWith cannot be used together",
 			);
 		}
-		const words = [call(at, callee)];
+		const words: (number | string)[] = [call(at, callee)];
 		if (resumeAt !== undefined) words.push(jump(at + 4, resumeAt));
-		else if (returnWith !== undefined) {
-			words.push(returnWith);
-		}
+		else if (returnWith !== undefined) words.push(returnWith);
 		return this.patch({ at, expected }, words);
 	}
 
@@ -233,14 +238,16 @@ export class CodeBuilder {
 
 	/** at の bl oldTarget を bl newTarget に差し替える */
 	retargetCall(at: number, oldTarget: number, newTarget: number): this {
-		return this.patch({ at, expected: call(at, oldTarget) }, [
+		assertAddr(oldTarget, 4, "Call target");
+		return this.patch({ at, expected: `bl 0x${hex(oldTarget)}` }, [
 			call(at, newTarget),
 		]);
 	}
 
 	/** at の b oldTarget を b newTarget に差し替える */
 	retargetJump(at: number, oldTarget: number, newTarget: number): this {
-		return this.patch({ at, expected: jump(at, oldTarget) }, [
+		assertAddr(oldTarget, 4, "Jump target");
+		return this.patch({ at, expected: `b 0x${hex(oldTarget)}` }, [
 			jump(at, newTarget),
 		]);
 	}

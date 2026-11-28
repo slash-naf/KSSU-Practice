@@ -30,6 +30,10 @@ local function read_codes(path)
 	return cheats
 end
 
+local function u32(v)
+	return bit.band(v, 0xFFFFFFFF)
+end
+
 local function execute(codes)
 	local execution_status = true
 	local offset = 0
@@ -45,72 +49,64 @@ local function execute(codes)
 
 		if codetype == 0xD then
 			local sub = bit.rshift(word, 24)
-			if sub == 0xD0 then
-				-- 直前の if 文を閉じる (nds-bootstrap 同様、全条件を閉じる)
-				execution_status = true
-			elseif sub == 0xD1 then
-				-- ループ実行 (生成コードでは未使用)
+			if sub == 0xD0 or sub == 0xD1 then
+				-- D0: 条件を閉じる (nds-bootstrap 同様、全条件を閉じる) / D1: ループ実行 (未使用)
 				execution_status = true
 			elseif sub == 0xD2 then
 				-- ループ実行 + レジスタクリア
 				execution_status = true
 				offset = 0
 				data = 0
-			elseif sub == 0xD3 then
-				offset = constant
-			elseif sub == 0xD4 then
-				data = bit.band(data + constant, 0xFFFFFFFF)
-			elseif sub == 0xD5 then
-				data = constant
-			elseif sub == 0xD6 then
-				memory.writedword(bit.band(constant + offset, 0xFFFFFFFF), data)
-				offset = bit.band(offset + 4, 0xFFFFFFFF)
-			elseif sub == 0xD7 then
-				memory.writeword(bit.band(constant + offset, 0xFFFFFFFF), bit.band(data, 0xFFFF))
-				offset = bit.band(offset + 2, 0xFFFFFFFF)
-			elseif sub == 0xD8 then
-				memory.writebyte(bit.band(constant + offset, 0xFFFFFFFF), bit.band(data, 0xFF))
-				offset = bit.band(offset + 1, 0xFFFFFFFF)
-			elseif sub == 0xD9 then
-				data = memory.readdword(bit.band(constant + offset, 0xFFFFFFFF))
-			elseif sub == 0xDA then
-				data = memory.readword(bit.band(constant + offset, 0xFFFFFFFF))
-			elseif sub == 0xDB then
-				data = memory.readbyte(bit.band(constant + offset, 0xFFFFFFFF))
-			end
-		elseif codetype == 0xE then
-			-- E コードのデータ部分は条件に関係なく読み飛ばす
-			local length = constant
-			if execution_status then
-				local dest = bit.band(addr + offset, 0xFFFFFFFF)
-				for k = 0, length - 1 do
-					local value = codes[i + bit.rshift(k, 2)]
-					memory.writebyte(dest + k, bit.band(bit.rshift(value, bit.band(k, 3) * 8), 0xFF))
+			elseif execution_status then
+				local target = u32(constant + offset)
+				if sub == 0xD3 then
+					offset = constant
+				elseif sub == 0xD4 then
+					data = u32(data + constant)
+				elseif sub == 0xD5 then
+					data = constant
+				elseif sub == 0xD6 then
+					memory.writedword(target, data)
+					offset = u32(offset + 4)
+				elseif sub == 0xD7 then
+					memory.writeword(target, bit.band(data, 0xFFFF))
+					offset = u32(offset + 2)
+				elseif sub == 0xD8 then
+					memory.writebyte(target, bit.band(data, 0xFF))
+					offset = u32(offset + 1)
+				elseif sub == 0xD9 then
+					data = memory.readdword(target)
+				elseif sub == 0xDA then
+					data = memory.readword(target)
+				elseif sub == 0xDB then
+					data = memory.readbyte(target)
+				elseif sub == 0xDC then
+					offset = u32(offset + constant)
 				end
 			end
-			i = i + math.ceil(length / 8) * 2
 		elseif execution_status then
+			local target = u32(addr + offset)
 			-- 書き込み
 			if codetype == 0x0 then
-				memory.writedword(bit.band(addr + offset, 0xFFFFFFFF), constant)
+				memory.writedword(target, constant)
 			elseif codetype == 0x1 then
-				memory.writeword(bit.band(addr + offset, 0xFFFFFFFF), bit.band(constant, 0xFFFF))
+				memory.writeword(target, bit.band(constant, 0xFFFF))
 			elseif codetype == 0x2 then
-				memory.writebyte(bit.band(addr + offset, 0xFFFFFFFF), bit.band(constant, 0xFF))
+				memory.writebyte(target, bit.band(constant, 0xFF))
 			-- 条件分岐 (32bit)
 			elseif codetype == 0x3 then
-				execution_status = memory.readdword(bit.band(addr + offset, 0xFFFFFFFF)) < constant
+				execution_status = memory.readdword(target) < constant
 			elseif codetype == 0x4 then
-				execution_status = memory.readdword(bit.band(addr + offset, 0xFFFFFFFF)) > constant
+				execution_status = memory.readdword(target) > constant
 			elseif codetype == 0x5 then
-				execution_status = memory.readdword(bit.band(addr + offset, 0xFFFFFFFF)) == constant
+				execution_status = memory.readdword(target) == constant
 			elseif codetype == 0x6 then
-				execution_status = memory.readdword(bit.band(addr + offset, 0xFFFFFFFF)) ~= constant
+				execution_status = memory.readdword(target) ~= constant
 			-- 条件分岐 (16bit + マスク)
 			elseif codetype >= 0x7 and codetype <= 0xA then
 				local value = bit.band(constant, 0xFFFF)
 				local mask = bit.bxor(bit.rshift(constant, 16), 0xFFFF)
-				local mem = bit.band(memory.readword(bit.band(addr + offset, 0xFFFFFFFF)), mask)
+				local mem = bit.band(memory.readword(target), mask)
 				if codetype == 0x7 then
 					execution_status = mem < value
 				elseif codetype == 0x8 then
@@ -120,11 +116,17 @@ local function execute(codes)
 				elseif codetype == 0xA then
 					execution_status = mem ~= value
 				end
+			-- 範囲書き込み
+			elseif codetype == 0xE then
+				for k = 0, constant - 1 do
+					local value = codes[i + math.floor(k / 4)]
+					memory.writebyte(target + k, bit.band(bit.rshift(value, k % 4 * 8), 0xFF))
+				end
+				i = i + math.ceil(constant / 8) * 2
 			-- メモリコピー
 			elseif codetype == 0xF then
-				local dest = bit.band(addr + offset, 0xFFFFFFFF)
 				for k = 0, constant - 1 do
-					memory.writebyte(dest + k, memory.readbyte(offset + k))
+					memory.writebyte(target + k, memory.readbyte(offset + k))
 				end
 			end
 		end

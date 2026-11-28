@@ -36,6 +36,34 @@ export class Game {
 	readonly cheats: readonly Cheat[];
 
 	constructor(options: GameOptions) {
+		for (const [label, value] of [
+			["game.name", options.name],
+			["game.serial", options.serial],
+		] as const) {
+			if (!value || /[\r\n]/.test(value)) {
+				throw new Error(`${label} must be a non-empty single-line string: "${value}"`);
+			}
+		}
+		for (const [label, value] of [
+			["game.id", options.id],
+			["game.dctFileName", options.dctFileName],
+		] as const) {
+			if (!value || /[\r\n/\\]/.test(value) || value === "." || value === "..") {
+				throw new Error(`${label} must be a plain file name component: "${value}"`);
+			}
+		}
+
+		const seenCheatNames = new Set<string>();
+		for (const cheat of options.cheats) {
+			if (!cheat.name || /[\r\n\]]/.test(cheat.name)) {
+				throw new Error(`Invalid cheat name "${cheat.name}" in game "${options.id}" (cannot be empty or contain ']' or newlines)`);
+			}
+			if (seenCheatNames.has(cheat.name)) {
+				throw new Error(`Duplicate cheat name "${cheat.name}" in game "${options.id}"`);
+			}
+			seenCheatNames.add(cheat.name);
+		}
+
 		this.id = options.id;
 		this.crc = options.crc;
 		this.name = options.name;

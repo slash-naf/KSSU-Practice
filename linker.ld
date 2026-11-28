@@ -49,7 +49,7 @@ SECTIONS {
         しかし、実行時にはメモリ領域を占有する。
         初期化はスタートアップコードで手動で行う必要がある。
     */
-    .bss DEFINED(BSS_ADDR) ? BSS_ADDR : . : {
+    .bss DEFINED(BSS_ADDR) ? BSS_ADDR : . (NOLOAD) : {
         __bss_start = . ;
         *(.bss)
         *(.bss.*)
@@ -62,5 +62,9 @@ SECTIONS {
     /DISCARD/ : {
         *(.comment)
         *(.ARM.attributes)
+        *(.ARM.exidx*)
+        *(.ARM.extab*)
+        *(.eh_frame*)
+        *(.note*)
     }
 }
