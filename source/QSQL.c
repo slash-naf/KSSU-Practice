@@ -69,7 +69,6 @@ uint32_t prevMusic;
 uint32_t mix_cnt;
 
 //乱数カウンタのリセット用ポインタ (seed_advancesモジュール使用時に設定)
-uint32_t* p_seed_advances;
 void (*p_reset_rng)(void);
 
 //ゴーストモジュール連携用ポインタ (ghostモジュール使用時に設定)
@@ -127,8 +126,6 @@ void QS(void){
 				//乱数カウンタのリセット
 				if(p_reset_rng){
 					p_reset_rng();
-				}else if(p_seed_advances){
-					*p_seed_advances = 0;
 				}
 
 				//ゴーストリセット (t->sav_posクリア前にql->sav_posを渡し、Y+R時に0になるのを防止)
@@ -311,7 +308,7 @@ void QS(void){
 		break;
 	default:
 		//乱数監視モジュール有効時はタイム更新を行わない
-		if(p_seed_advances){break;}
+		if(p_reset_rng){break;}
 
 		if(prevTimer == -1){
 			show[0] = 0;
