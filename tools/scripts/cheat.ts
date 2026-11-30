@@ -5,6 +5,8 @@ import { serializeUsrCheat } from "./usrcheat.ts";
 export interface Cheat {
 	/** チート名 */
 	name: string;
+	/** コメント (usrcheat.dat 用・省略可) */
+	comment?: string;
 	/** 初期状態で有効にするか */
 	enabled: boolean;
 	/** Action Replay コード */
@@ -40,7 +42,7 @@ export class Game {
 			["game.name", options.name],
 			["game.serial", options.serial],
 		] as const) {
-			if (!value || /[\r\n]/.test(value)) {
+			if (!value || /[\r\n\0]/.test(value)) {
 				throw new Error(`${label} must be a non-empty single-line string: "${value}"`);
 			}
 		}
@@ -48,15 +50,18 @@ export class Game {
 			["game.id", options.id],
 			["game.dctFileName", options.dctFileName],
 		] as const) {
-			if (!value || /[\r\n/\\]/.test(value) || value === "." || value === "..") {
+			if (!value || /[\r\n\0/\\]/.test(value) || value === "." || value === "..") {
 				throw new Error(`${label} must be a plain file name component: "${value}"`);
 			}
 		}
 
 		const seenCheatNames = new Set<string>();
 		for (const cheat of options.cheats) {
-			if (!cheat.name || /[\r\n\]]/.test(cheat.name)) {
-				throw new Error(`Invalid cheat name "${cheat.name}" in game "${options.id}" (cannot be empty or contain ']' or newlines)`);
+			if (!cheat.name || /[\r\n\0\]]/.test(cheat.name)) {
+				throw new Error(`Invalid cheat name "${cheat.name}" in game "${options.id}" (cannot be empty or contain ']', NUL, or newlines)`);
+			}
+			if (cheat.comment?.includes("\0")) {
+				throw new Error(`Invalid cheat comment for "${cheat.name}" in game "${options.id}" (cannot contain NUL)`);
 			}
 			if (seenCheatNames.has(cheat.name)) {
 				throw new Error(`Duplicate cheat name "${cheat.name}" in game "${options.id}"`);

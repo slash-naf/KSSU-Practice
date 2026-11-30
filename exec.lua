@@ -36,7 +36,7 @@ for _, cheat in ipairs(runtime_cheats) do
 	print(string.format("%s (%d words)", cheat.name, #cheat.codes))
 end
 
-gui.register(function()
+emu.registerbefore(function()
 	for _, cheat in ipairs(runtime_cheats) do
 		ar.exec(cheat)
 	end
