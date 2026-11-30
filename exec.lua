@@ -1,4 +1,4 @@
-local ar = dofile("tools/desmume/ActionReplay.lua")
+local ar = dofile("tools/desmume/ar.lua")
 
 -- DeSmuME 上で実行するチート (コメントを外したチートだけを実行する)
 local runtime_cheat_names = {

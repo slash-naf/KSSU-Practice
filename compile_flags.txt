@@ -9,5 +9,5 @@
 -Wextra
 -Werror
 -fno-strict-aliasing
--Isource
+-Isrc
 -Wno-uninitialized

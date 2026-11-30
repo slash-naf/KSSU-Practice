@@ -1,5 +1,5 @@
 # --- プロジェクト設定 ---
-SRC_DIR     := source
+SRC_DIR     := src
 BUILD       := build
 DIST        := dist
 SRC         ?= main.c
@@ -10,7 +10,7 @@ OBJ         := $(BUILD)/$(NAME).o
 DEP         := $(BUILD)/$(NAME).d
 BIN         := $(BUILD)/$(NAME).bin
 SYMBOLS     := $(BUILD)/$(NAME).txt
-TS_FILES    := build.ts $(wildcard tools/scripts/*.ts)
+TS_FILES    := build.ts dump_to_json.ts $(wildcard tools/scripts/*.ts)
 TYPECHECK   := $(BUILD)/.typecheck
 
 # コンパイラやツールのコマンド名定義

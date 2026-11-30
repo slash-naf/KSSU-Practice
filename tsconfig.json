@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["build.ts", "tools/scripts/**/*.ts"]
+  "include": ["build.ts", "dump_to_json.ts", "tools/scripts/**/*.ts"]
 }
