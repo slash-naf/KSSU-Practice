@@ -126,7 +126,8 @@ KSSU-Practice/
 │   ├── scripts/         # ビルド＆ARコード生成エンジン (TypeScript)
 │   │   ├── ar.ts        # モジュール配置・フック・ARコード生成
 │   │   ├── output.ts    # dist / build への出力
-│   │   └── formats/     # チート・ゲーム情報と出力フォーマット
+│   │   ├── cheat.ts     # チート・ゲーム情報と出力フォーマット
+│   │   └── usrcheat.ts  # usrcheat.dat フォーマット実装
 │   └── desmume/         # DeSmuME 用の Lua モジュール・API定義
 │       ├── ActionReplay.lua  # 生成済みARコードの読み込みと実行
 │       └── desmume_api.lua   # Lua Language Server 用のAPI定義
@@ -164,7 +165,7 @@ TypeScriptのビルドを実行し、生成されたARコードを読み込ん�
 `games` に複数のゲームを追加すると、ゲームごとに `.dct` が出力され、すべてのゲームが `usrcheat.dat` に含まれる。
 
 ```ts
-import { Game } from "./tools/scripts/formats/cheat.ts";
+import { Game } from "./tools/scripts/cheat.ts";
 import { writeOutputs } from "./tools/scripts/output.ts";
 
 /** usrcheat.dat のデータベース名 */
@@ -212,7 +213,7 @@ Action Replay コードの生成。
 
 出力先に既存ファイルがあり、生成結果がそれと一致しない場合は、上書き前に `dist/backup/` へバックアップが作成される。内容が同じファイルは書き換えない。ビルド結果が既存ファイルと一致したかどうかは `dist: up to date` / `dist: updated` の1行で表示する。
 
-#### `tools/scripts/formats/`
+#### `tools/scripts/cheat.ts` / `tools/scripts/usrcheat.ts`
 チート・ゲーム情報と出力フォーマットの実装。
 - `cheat.ts`: チートの `Cheat` インターフェースと、ゲームのメタ情報（ID、CRC、ゲーム名、シリアル、`.dct` ファイル名）・チート一覧を保持する `Game` クラス。変換は `game.toString()`（`<ゲームID>.txt`）、`game.toDct()`（DeSmuME用 `.dct`）、`Game.toUsrCheat(databaseName, games)`（R4用 `usrcheat.dat`）で行う。
 - `usrcheat.ts`: `Game.toUsrCheat()` が使う `usrcheat.dat` フォーマットの実装。

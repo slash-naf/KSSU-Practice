@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { Game } from "./formats/cheat.ts";
+import { Game } from "./cheat.ts";
 
 export interface OutputOptions {
 	/** プロジェクトのルートディレクトリ */

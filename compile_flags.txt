@@ -9,7 +9,5 @@
 -Wextra
 -Werror
 -fno-strict-aliasing
--I.
 -Isource
--Iv2
 -Wno-uninitialized

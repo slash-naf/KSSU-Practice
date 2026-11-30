@@ -1,13 +1,17 @@
 # --- プロジェクト設定 ---
+SRC_DIR     := source
 BUILD       := build
 DIST        := dist
-SRC         ?= source/main.c
+SRC         ?= main.c
 ADDR        ?= 0x023FE000
-NAME        := $(subst /,__,$(basename $(patsubst source/%,%,$(SRC))))
+SRC_PATH    := $(SRC_DIR)/$(SRC)
+NAME        := $(subst /,__,$(basename $(SRC)))
 OBJ         := $(BUILD)/$(NAME).o
 DEP         := $(BUILD)/$(NAME).d
 BIN         := $(BUILD)/$(NAME).bin
 SYMBOLS     := $(BUILD)/$(NAME).txt
+TS_FILES    := build.ts $(wildcard tools/scripts/*.ts)
+TYPECHECK   := $(BUILD)/.typecheck
 
 # コンパイラやツールのコマンド名定義
 PREFIX      := arm-none-eabi-
@@ -16,10 +20,11 @@ LD          := $(PREFIX)gcc
 OBJCOPY     := $(PREFIX)objcopy
 OBJDUMP     := $(PREFIX)objdump
 NM          := $(PREFIX)nm
+TSC         := node node_modules/typescript/bin/tsc
 
 # --- フラグ設定 ---
 ARCH        := -mcpu=arm946e-s -march=armv5te -marm
-CFLAGS      := $(ARCH) -Os -ffreestanding -fomit-frame-pointer -Wall -Wextra -Werror -fno-strict-aliasing -MMD -MP
+CFLAGS      := $(ARCH) -Os -ffreestanding -fomit-frame-pointer -Wall -Wextra -Werror -fno-strict-aliasing -I$(SRC_DIR) -MMD -MP
 LDFLAGS     := $(ARCH) -nostartfiles -nostdlib -T linker.ld -Wl,-Map,$(BUILD)/$(NAME).map -Wl,--defsym=START_ADDR=$(ADDR)
 
 # BSS変数が設定されている場合、BSS_ADDRシンボルを定義
@@ -40,8 +45,8 @@ endif
 # --- ビルドルール ---
 .PHONY: all module typecheck clean diff
 
-# 既定のビルド: build.ts を実行して dist にチート一式を出力する
-all:
+# 既定のビルド: 型チェック後に build.ts を実行して dist にチート一式を出力する
+all: $(TYPECHECK)
 	@node --experimental-strip-types build.ts
 
 # Cモジュールのビルド (tools/scripts/arm.ts から呼び出される)
@@ -49,7 +54,12 @@ module: $(BUILD) $(BIN) $(SYMBOLS)
 
 # 型チェックのみ
 typecheck:
-	@npx tsc --noEmit
+	@$(TSC) --noEmit
+
+# .ts / tsconfig.json の変更時だけ型チェックを実行
+$(TYPECHECK): tsconfig.json $(TS_FILES) | $(BUILD)
+	@$(TSC) --noEmit
+	@touch $@
 
 # dist/*.txt と dist/backup/*.txt の差分を確認する
 diff:
@@ -83,7 +93,7 @@ $(PARAMS): | $(BUILD)
 	@echo "$(CURR_PARAMS)" > $@
 
 # コンパイル
-$(OBJ): $(SRC) | $(BUILD)
+$(OBJ): $(SRC_PATH) | $(BUILD)
 	@echo "Compiling $<..."
 	@$(CC) $(CFLAGS) -c $< -o $@
 

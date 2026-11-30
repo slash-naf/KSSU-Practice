@@ -136,7 +136,7 @@ export function compile(
 	const args = [
 		"--no-print-directory",
 		"module",
-		`SRC=source/${normalizedPath}`,
+		`SRC=${normalizedPath}`,
 		`ADDR=0x${hex(origin)}`,
 		`BSS=0x${hex(bss)}`,
 	];

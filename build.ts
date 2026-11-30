@@ -2,14 +2,13 @@ import { fileURLToPath } from "node:url";
 
 import { CodeBuilder } from "./tools/scripts/ar.ts";
 import { RamAllocator } from "./tools/scripts/ram.ts";
-import { Game, type Cheat } from "./tools/scripts/formats/cheat.ts";
+import { Game, type Cheat } from "./tools/scripts/cheat.ts";
 import { writeOutputs } from "./tools/scripts/output.ts";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 
 // ゲーム内アドレス
 const Symbols = {
-	Randi: 0x0200b8a4,
 	GameState: 0x0205b244,
 	Buttons: 0x02041e68,
 } as const;
@@ -193,7 +192,7 @@ function createKirbyCheats(): Cheat[] {
 		name,
 		enabled: false,
 		code: new CodeBuilder((code) => {
-			code.retargetCall(at, Symbols.Randi, monitorRng.sym("RandiWithUpdate"));
+			code.retargetCall(at, monitorRng.sym("randi"), monitorRng.sym("RandiWithUpdate"));
 		}),
 	}));
 

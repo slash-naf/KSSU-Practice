@@ -1,4 +1,4 @@
-import type { CodeBuilder } from "../ar.ts";
+import type { CodeBuilder } from "./ar.ts";
 import { serializeUsrCheat } from "./usrcheat.ts";
 
 /** ビルド時に組み立てるチート定義 */
